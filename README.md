@@ -1,7 +1,39 @@
-# 카멜레온 (C팀) 통합본
+# 카멜레온 (Chameleon)
 
-프론트엔드와 백엔드 두 묶음을 하나로 합친 Next.js 16 (App Router, JavaScript) 프로젝트예요.
-진단, 프롬프트 작성 도우미, AI 활용 교육이 모두 Google Gemini API에 연결돼 있어요.
+AI에게 일을 제대로 맡기는 법을 내 수준에 맞춰 연습하는 프롬프트 교육 서비스
+
+**[사이트 열기](https://chameleon-eta-lyart.vercel.app/)** · 한국공학대학교 GDGoC Dev Hackathon 출품작 (2026.10)
+
+## 왜 만들었나
+
+AI 에이전트에게 프롬프트를 어떻게 입력해야 좋은 결과를 얻는지, 학생의 입장에서 배울 수 있게 만들었습니다.
+
+## 주요 기능
+
+- **진단**: 평소 쓰던 프롬프트에서 목표·맥락·조건·형식·기준 중 빠진 요소를 표시
+- **결과 비교**: 고치기 전후의 프롬프트와 결과를 나란히 비교
+- **교육**: 진단 결과에 맞춰 미션 추천
+- **시험**: 직무별 5분 6문제와 랭킹
+
+## 만든 방법
+
+Next.js · Gemini API · PostgreSQL · Vercel / 코딩 Claude / 디자인 Claude Design
+
+## 폴더 구성
+
+| 폴더 | 내용 |
+| --- | --- |
+| `app` | 화면과 API |
+| `components` | 여러 화면이 같이 쓰는 부분 |
+| `data` | 강의와 시험 문제 |
+| `lib` | 진단, 채점, 추천 같은 판단 로직 |
+| `db` | DB 표 구조 |
+| `tests` | 테스트 |
+| `site-snapshot` | 2026-12-23에 저장한 사이트 화면. 내려받아 `index.html`을 열면 돼요. 버튼과 입력은 동작하지 않아요. |
+
+---
+
+아래는 직접 실행하거나 고칠 때 보는 설명이에요.
 
 ## 실행
 
@@ -33,18 +65,17 @@ npm run dev      # http://localhost:3000
 | --- | --- | --- |
 | 진단 | Gemini가 문장마다 요소를 고르고 총평을 써요 | 규칙 기반 분석기로 같은 모양의 결과 (`source: "rule"`) |
 | 교육 평가 | Gemini가 통과 기준을 하나씩 채점하고 결과물 예시를 써요 | 규칙 기반 채점 (`source: "rule"`) |
-| 프롬프트 작성 도우미 | Gemini가 다섯 요소로 프롬프트를 만들어요 | 화면에 오류 문장이 떠요 |
 
 그래서 발표 중에 Gemini가 혼잡해도 진단과 교육 화면은 멈추지 않아요. 응답의 `source`가 `"ai"`인지 `"rule"`인지 보면 어느 쪽으로 답했는지 알 수 있어요.
 
 ## API
 
-모두 `POST`이고 본문은 JSON이에요. 실패하면 4xx/5xx와 함께 `{ "error": "화면에 그대로 보여 줄 문장" }`을 돌려줘요.
+아래 다섯 개는 `POST`이고 본문은 JSON이에요. 시험(`/api/exam`), 랭킹(`/api/ranking`), 파일 첨부(`/api/files`), 화면 안내(`/api/tour`)의 형식은 각 `route.js` 맨 위에 적혀 있어요. 실패하면 4xx/5xx와 함께 `{ "error": "화면에 그대로 보여 줄 문장" }`을 돌려줘요.
 
 | 주소 | 요청 | 응답 |
 | --- | --- | --- |
 | `/api/diagnose` | `{ job, experience, prompt }` | `{ level, found, missing, comment, segments, source }` |
-| `/api/prompt` | `{ mode: "generate" \| "revise", level, job, userInput, previousPrompt?, revisionRequest? }` | `{ success, prompt, segments }` |
+| `/api/prompt` (지금 화면에서는 쓰지 않음) | `{ mode: "generate" \| "revise", level, job, userInput, previousPrompt?, revisionRequest? }` | `{ success, prompt, segments }` |
 | `/api/evaluate` | `{ lessonId, prompt }` | `{ passed, criteria, found, coaching, output, xp, source }` |
 | `/api/guess` | `{ job, prompt }` | `{ output, guesses: [{ item, quote, reason }], source }` |
 | `/api/compare` | `{ step: "mine" \| "refine" \| "run", job, prompt, missing, improved?, before? }` | 단계별: `{ output, guesses }` / `{ sentences: [{ item, text, why, added }] }` / `{ output, marks, diffs }`. 키가 없으면 `{ source: "rule" }` |
@@ -53,7 +84,7 @@ npm run dev      # http://localhost:3000
 - `found`, `missing`, `item`: 다섯 요소 `goal` `context` `constraint` `format` `criteria` (`lib/items.js`)
 - 진단 `segments`: 프롬프트를 문장별로 나눈 `[{ text, items }]`. 결과 화면과 PDF의 밑줄 색이 이걸 따라요.
 
-화면은 `lib/api.js`의 네 함수(`diagnose`, `generatePrompt`, `refinePrompt`, `gradeAttempt`)만 불러요.
+진단과 교육 화면은 `lib/api.js`의 함수로 API를 불러요.
 
 ## 로그인과 DB (아이디·비밀번호 + PostgreSQL)
 
@@ -94,22 +125,23 @@ npm run test:db      # 실제 DB에 쓰고 읽는 테스트
 
 | 주소 | 화면 | 파일 |
 | --- | --- | --- |
-| `/` | 메인 (전후 비교 예시, 내 수준 진단하기) | `app/page.js` |
-| `/diagnosis` | 진단 1/3 설문 (직무, AI 경험) | `app/diagnosis/page.js` |
-| `/diagnosis/prompt` | 진단 2/3 프롬프트 써 보기 | `app/diagnosis/prompt/page.js` |
-| `/diagnosis/result` | 진단 3/3 결과 | `app/diagnosis/result/page.js` |
-| `/diagnosis/report` | PDF로 저장할 A4 리포트 (결과 화면의 버튼이 새 탭으로 열어요) | `app/diagnosis/report/` |
-| `/prompt` | 프롬프트 작성 도우미 | `app/prompt/page.js` |
+| `/` | 메인. 프롬프트를 넣고 바로 진단 | `app/page.js` |
+| `/diagnosis/result` | 진단 결과 | `app/diagnosis/result/page.js` |
+| `/diagnosis/compare` | 고치기 전후 결과 비교 | `app/diagnosis/compare/page.js` |
+| `/diagnosis/report` | PDF로 저장할 A4 리포트 | `app/diagnosis/report/` |
 | `/learn` | AI 활용 교육 | `app/learn/page.js` |
-| `/mypage` | 마이페이지 | `app/mypage/page.js` |
+| `/exam`, `/exam/[직무]` | 직무별 시험과 랭킹 (응시는 로그인 필요) | `app/exam/` |
+| `/mypage` | 내 정보 | `app/mypage/page.js` |
+| `/login`, `/signup` | 로그인, 회원가입 | `app/login/page.js`, `app/signup/page.js` |
+
+예전 주소 `/diagnosis`, `/diagnosis/prompt`, `/prompt`는 메인으로, `/ranking`은 시험으로 이동해요.
 
 서버 쪽 파일:
 
 - `app/api/diagnose/route.js`, `lib/server/diagnosis.js`: 진단
-- `app/api/prompt/route.js`: 프롬프트 작성 도우미 (기능 1 백엔드 그대로)
 - `app/api/evaluate/route.js`, `lib/server/evaluate.js`: 교육 평가 (기능 2 백엔드의 채점 방식을 옮김, 강의 데이터는 `data/curriculum.js` 하나만 씀)
 - `app/api/compare/route.js`, `lib/server/compare.js`: 결과 비교 (`/diagnosis/compare`). 내 프롬프트 실행 → 프롬프트 다듬기 → 다듬은 프롬프트 실행을 단계마다 부른다. 키가 없으면 화면이 `data/compareSample.js`의 예시 결과를 보여 준다
 - `lib/server/gemini.js`: 진단과 교육 평가가 함께 쓰는 Gemini 호출 (503이면 한 번 다시 시도)
 - `tests/`: `npm test`로 도는 테스트
 
-진단 결과, 학습 기록, 설정은 브라우저 localStorage에 저장돼요 (`chameleon-state-v1`, `chameleon-settings-v1`). 서버는 아무것도 저장하지 않아요.
+진단 결과, 학습 기록, 설정은 브라우저 localStorage에 저장돼요 (`chameleon-state-v1`, `chameleon-settings-v1`). 로그인하면 DB에도 저장돼요.
